@@ -13,7 +13,7 @@ your streak. It targets the classic optics misconceptions (virtual images are
 Teacher presets drop the object onto the canonical cases (4F, 2F, between F
 and 2F, F, inside F). Zero dependencies, one file, runs offline.
 
-Live: https://fo-builds.github.io/optibench/
+Live: https://alonefounder.github.io/optibench/
 
 ## Physics
 
