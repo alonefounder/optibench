@@ -200,7 +200,8 @@ function updateReadout(){
   document.getElementById('vOut').textContent=inf?'at ∞':(V.toFixed(1)+' cm'+(kind==='lens'?(V<0?' (same side as object)':' (far side)'):(V<0?' (in front of mirror)':' (behind mirror)')));
   document.getElementById('mOut').textContent=inf?'—':M.toFixed(2)+(Math.abs(M)>1?' (enlarged)':Math.abs(M)<1?' (diminished)':' (same size)');
   let nat;
-  if(kind==='lens'){
+  if(inf){nat='Object at F: the rays emerge parallel, so the image forms at infinity.';}
+  else if(kind==='lens'){
     nat=mode==='convex'
       ?(V>0?`<span class="tagreal">Real, inverted</span> image on the far side. Classic projection.`:`<span class="tagvirt">Virtual, erect, magnified</span> — a magnifying glass.`)
       :`<span class="tagvirt">Virtual, erect, diminished</span> — always. That is why a concave lens makes things look smaller.`;
