@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OptiBench — a virtual optics bench for schools without labs</title>
+<meta name="description" content="An interactive virtual optics lab: trace real light rays through lenses and mirrors, predict images before you see them, and read the lens equation off the picture. Free, browser-only, no install.">
+<style>
+:root{--bg:#0b1020;--panel:#121a30;--ink:#e8edf7;--dim:#9fb0cc;--acc:#4cc9f0;--acc2:#f72585;--ok:#2ec4b6;--warn:#ffd166}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:linear-gradient(160deg,#0b1020 0%,#101a36 60%,#0b1020 100%);color:var(--ink);min-height:100vh}
+header{padding:18px 22px 6px;display:flex;flex-wrap:wrap;align-items:baseline;gap:10px}
+h1{font-size:1.4rem;margin:0;letter-spacing:.5px}h1 b{color:var(--acc)}
+.tag{color:var(--dim);font-size:.85rem}
+main{max-width:1180px;margin:0 auto;padding:8px 16px 30px}
+.topbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 12px}
+.chip{background:var(--panel);border:1px solid #26334f;color:var(--ink);padding:8px 14px;border-radius:999px;cursor:pointer;font-size:.86rem;transition:.15s}
+.chip:hover{border-color:var(--acc)}
+.chip.on{background:var(--acc);color:#06263a;border-color:var(--acc);font-weight:600}
+.chip.predict{border-color:var(--acc2);color:#ffb3c9}.chip.predict.on{background:var(--acc2);color:#fff}
+.stage{display:grid;grid-template-columns:1fr 300px;gap:14px}
+@media(max-width:900px){.stage{grid-template-columns:1fr}}
+canvas{width:100%;background:var(--panel);border:1px solid #26334f;border-radius:14px;display:block;cursor:crosshair}
+.panel{background:var(--panel);border:1px solid #26334f;border-radius:14px;padding:14px 16px}
+.panel h3{margin:0 0 10px;font-size:.8rem;text-transform:uppercase;letter-spacing:1.2px;color:var(--dim)}
+.row{display:flex;justify-content:space-between;align-items:center;margin:8px 0;font-size:.92rem}
+.val{color:var(--acc);font-variant-numeric:tabular-nums;font-weight:600}
+.readout{border-top:1px dashed #2b3a5c;margin-top:10px;padding-top:8px}
+.nature{font-size:.95rem;line-height:1.5}
+.tagreal{color:var(--ok);font-weight:700}.tagvirt{color:var(--warn);font-weight:700}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.controls label{font-size:.8rem;color:var(--dim);display:block;margin:10px 0 2px}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.presets .chip{padding:5px 10px;font-size:.78rem}
+.quizbar{margin-top:10px;background:#1b1030;border:1px solid #5a2a72;border-radius:10px;padding:10px 12px;font-size:.9rem;display:none}
+.streak{color:var(--acc2);font-weight:700}
+footer{max-width:1180px;margin:0 auto;padding:14px 22px 40px;color:var(--dim);font-size:.85rem;line-height:1.6}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#0e2a3a;border:1px solid var(--acc);color:var(--ink);padding:10px 18px;border-radius:10px;font-size:.95rem;opacity:0;transition:.25s;pointer-events:none}
+.toast.show{opacity:1}
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin:8px 2px;font-size:.8rem;color:var(--dim)}
+.legend i{display:inline-block;width:22px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+</style>
+</head>
+<body>
+<header>
+<h1><b>OptiBench</b> — a virtual optics bench</h1>
+<span class="tag">trace real light rays · predict before you peek · no lab required</span>
+</header>
+<main>
+<div class="topbar">
+<button class="chip on" id="m-convex">Convex lens</button>
+<button class="chip" id="m-concave">Concave lens</button>
+<button class="chip" id="m-cmirror">Concave mirror</button>
+<button class="chip" id="m-vmirror">Convex mirror</button>
+<button class="chip predict" id="predictBtn">Predict mode</button>
+</div>
+<div class="stage">
+<div>
+<canvas id="cv" width="1000" height="520"></canvas>
+<div class="legend">
+<span><i style="background:#ff5d8f"></i>object</span>
+<span><i style="background:#4cc9f0"></i>light rays</span>
+<span><i style="background:#9fb0cc"></i>dashed = virtual extension</span>
+<span><i style="background:#2ec4b6"></i>image</span>
+</div>
+</div>
+<div class="panel controls">
+<h3>Bench controls</h3>
+<label>Object distance u = <span class="val" id="uVal"></span></label>
+<input type="range" id="uSlider" min="8" max="80" step="0.5" value="30">
+<label>Focal length |f| = <span class="val" id="fVal"></span></label>
+<input type="range" id="fSlider" min="4" max="30" step="0.5" value="15">
+<label>Object height = <span class="val" id="hVal"></span></label>
+<input type="range" id="hSlider" min="1" max="4" step="0.1" value="2">
+<div class="presets">
+<button class="chip" data-u="60">at 4F</button>
+<button class="chip" data-u="30">at 2F</button>
+<button class="chip" data-u="22.5">between F and 2F</button>
+<button class="chip" data-u="15">at F</button>
+<button class="chip" data-u="9">inside F</button>
+</div>
+<div class="readout">
+<div class="row"><span>Image distance v</span><span class="val" id="vOut"></span></div>
+<div class="row"><span>Magnification m</span><span class="val" id="mOut"></span></div>
+<div class="nature" id="nature"></div>
+</div>
+<div class="quizbar" id="quizbar">
+<div id="quizQ">Rays hidden. Click the canvas where you think the <b>image tip</b> will land.</div>
+<div style="margin-top:6px">Streak <span class="streak" id="streak">0</span> · best <span id="best">0</span></div>
+</div>
+</div>
+</div>
+</main>
+<div class="toast" id="toast"></div>
+<footer>
+<p><b>Why OptiBench?</b> In many schools the optics kit is a black box in a cupboard: one set of lenses, thirty students, zero turns. OptiBench is a free, browser-only bench that gives every student their own demo table. Move the candle, watch the three principal rays trace themselves, and read the lens and mirror equations straight off the picture instead of memorising them.</p>
+<p><b>The part that makes it stick:</b> Predict Mode hides the rays and the image and asks you to click where the image tip will land. Guess first, then watch physics prove you right or wrong. It is aimed squarely at the classic misconceptions: that virtual images are somehow fake, that magnification always means bigger, and that a convex mirror can ever form a real image.</p>
+<p><b>Teacher presets</b> drop the object on the textbook special cases (4F, 2F, between F and 2F, F, inside F) so a class can walk the six canonical lens cases in five minutes, then flip to mirrors and watch the rules bend.</p>
+<p>Built for the STEM for Tomorrow hackathon. Original work, zero external libraries, runs fully offline in any browser. <i>Built with a little help from Fo (Wajo AI) with Akshay Wagh.</i></p>
+</footer>
+<script>
+'use strict';
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const W=cv.width,H=cv.height,AXIS=H/2-10;
+const X0=-60,X1=80;
+const sx=x=>(x-X0)/(X1-X0)*W;
+const sy=y=>AXIS-y*30;
+let mode='convex',u0=30,fabs=15,hobj=2;
+let predict=false,answered=false,streak=0,best=0;
+
+function optics(){return mode==='convex'?{f:fabs,kind:'lens'}:mode==='concave'?{f:-fabs,kind:'lens'}:mode==='cmirror'?{f:-fabs,kind:'mirror'}:{f:fabs,kind:'mirror'};}
+function solve(){const{f,kind}=optics();const V=kind==='lens'?f*u0/(u0-f):f*u0/(u0+f);const M=kind==='lens'?-V/u0:V/u0*-1;return{V,M:kind==='lens'?-V/u0:(-V)/u0*-1,kind,f};}
+
+function line(a,b,color,dash,w){ctx.save();if(dash)ctx.setLineDash([6,5]);ctx.strokeStyle=color;ctx.lineWidth=w||1.6;ctx.beginPath();ctx.moveTo(sx(a[0]),sy(a[1]));ctx.lineTo(sx(b[0]),sy(b[1]));ctx.stroke();ctx.restore();}
+function label(x,y,txt,color){ctx.fillStyle=color||'#cdd8ea';ctx.font='12px Segoe UI';ctx.textAlign='center';ctx.fillText(txt,x,y);}
+function arrowhead(p,dir,color){const ax=sx(p[0]),ay=sy(p[1]);const L=Math.hypot(dir[0],dir[1])||1;const ux=dir[0]/L,uy=dir[1]/L;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(ax+ux*10,ay+uy*10);ctx.lineTo(ax-ux*4-uy*4,ay-uy*4+ux*4);ctx.lineTo(ax-ux*4+uy*4,ay-uy*4-ux*4);ctx.closePath();ctx.fill();}
+
+function mirrorHit(S,C){const t=(0-S[0])/(C[0]-S[0]);return[S[0]+t*(C[0]-S[0]),S[1]+t*(C[1]-S[1])];}
+
+function drawScene(){
+  ctx.clearRect(0,0,W,H);
+  const{f,kind}=optics();
+  const V=kind==='lens'?f*u0/(u0-f):f*u0/(u0+f);
+  const M=kind==='lens'?-V/u0:(-V)/u0*-1;
+  const virt=kind==='lens'?V<0:V>0;
+  const nearF=Math.abs(u0-f)<0.01&&kind==='lens';
+  // axis
+  line([X0,0],[X1,0],'#2b3a5c',false,1);
+  // element
+  if(kind==='lens'){
+    ctx.save();ctx.translate(sx(0),AXIS);
+    ctx.fillStyle='rgba(76,201,240,.16)';ctx.strokeStyle='#4cc9f0';ctx.lineWidth=2;
+    ctx.beginPath();
+    const top=-H/2+40,bot=H/2-40;
+    if(mode==='convex'){ctx.moveTo(0,top);ctx.quadraticCurveTo(18,0,0,bot);ctx.quadraticCurveTo(-18,0,0,top);}
+    else{ctx.moveTo(0,top);ctx.quadraticCurveTo(-14,0,0,bot);ctx.quadraticCurveTo(14,0,0,top);}
+    ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
+  }else{
+    ctx.save();ctx.translate(sx(0),AXIS);
+    ctx.strokeStyle='#cdd8ea';ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(0,-190);ctx.lineTo(0,190);ctx.stroke();
+    ctx.strokeStyle='#54688f';ctx.lineWidth=1.4;
+    for(let yy=-180;yy<=180;yy+=15){ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(9,yy+8);ctx.stroke();}
+    ctx.restore();
+  }
+  // focal markers
+  [[f,'F'],[2*f,kind==='lens'?'2F':'C']].forEach(([x,t])=>{
+    if(Math.abs(x)<=X1){ctx.beginPath();ctx.arc(sx(x),AXIS,3.5,0,7);ctx.fillStyle='#ffd166';ctx.fill();label(sx(x),AXIS+22,t,'#ffd166');}
+  });
+  const showAns=!predict||answered;
+  // object
+  const tip=[-u0,hobj],base=[-u0,0];
+  line(base,tip,'#ff5d8f',false,3);arrowhead(tip,[0,1],'#ff5d8f');label(sx(-u0),sy(hobj)+24,'object','#ff9db8');
+  // rays + image
+  if(showAns){
+    if(!nearF){
+      const iTip=[V,M*hobj];
+      // Ray 1: parallel to axis from tip, refracts/reflects through image tip
+      const P1=[0,hobj];
+      drawRay(tip,P1,iTip,kind,virt);
+      // Ray 2: through centre (lens) or aimed at C (mirror)
+      const C2=kind==='lens'?[0,0]:[2*f,0];
+      if(kind==='lens'||Math.abs(C2[0]-tip[0])>0.05){
+        const P2=kind==='lens'?[0,0]:mirrorHit(tip,C2);
+        drawRay(tip,P2,iTip,kind,virt);
+      }else{label(W/2,AXIS+150,'Object at C: every ray returns on itself, so the image is the same size and inverted.','#9fb0cc');}
+      // Ray 3 (lens only): through object-side focus F, exits parallel
+      if(kind==='lens'){
+        const k=(0-hobj)/((-f)-(-u0));
+        const yAt=k*(0-(-u0))+hobj;
+        const P3=[0,yAt];
+        line(tip,P3,'#4cc9f0');
+        line(P3,[X1,yAt],'#4cc9f0');
+        if(virt)line(P3,iTip,'#4cc9f0',true,1.2);
+      }
+      line([V,0],iTip,'#2ec4b6',virt,3);
+      if(!virt)arrowhead(iTip,[0,M>0?1:-1],'#2ec4b6');
+      label(sx(V),virt?AXIS+150:sy(M*hobj)+(M>0?-14:26),virt?'virtual image':'image','#7fe8dd');
+      label(sx(V/2),AXIS+62,`v = ${V.toFixed(1)} cm`,'#7fe8dd');
+    }else{label(W/2,AXIS-150,'Object at F: rays emerge parallel — image at infinity','#ffd166');}
+  }else{label(W/2,AXIS-150,'Predict mode: click where the image tip will form','#f7a8c4');}
+  label(sx(-u0/2),AXIS+40,`u = ${u0.toFixed(1)} cm`,'#ff9db8');
+}
+function drawRay(S,P,T,kind,virt){
+  const outRight=kind==='lens';
+  line(S,P,'#4cc9f0');
+  const converges=outRight?T[0]>P[0]:T[0]<P[0];
+  if(converges){line(P,T,'#4cc9f0');}
+  else{
+    const d=[P[0]-T[0],P[1]-T[1]];const L=Math.hypot(d[0],d[1])||1;
+    line(P,[P[0]+d[0]/L*130,P[1]+d[1]/L*130],'#4cc9f0');
+    line(P,T,'#4cc9f0',true,1.2);
+  }
+}
+function updateReadout(){
+  const{f,kind}=optics();
+  const V=kind==='lens'?f*u0/(u0-f):f*u0/(u0+f);
+  const M=kind==='lens'?-V/u0:(-V)/u0*-1;
+  const inf=Math.abs(u0-f)<0.01&&kind==='lens';
+  document.getElementById('vOut').textContent=inf?'at ∞':(V.toFixed(1)+' cm'+(kind==='lens'?(V<0?' (same side as object)':' (far side)'):(V<0?' (in front of mirror)':' (behind mirror)')));
+  document.getElementById('mOut').textContent=inf?'—':M.toFixed(2)+(Math.abs(M)>1?' (enlarged)':Math.abs(M)<1?' (diminished)':' (same size)');
+  let nat;
+  if(kind==='lens'){
+    nat=mode==='convex'
+      ?(V>0?`<span class="tagreal">Real, inverted</span> image on the far side. Classic projection.`:`<span class="tagvirt">Virtual, erect, magnified</span> — a magnifying glass.`)
+      :`<span class="tagvirt">Virtual, erect, diminished</span> — always. That is why a concave lens makes things look smaller.`;
+  }else{
+    nat=mode==='cmirror'
+      ?(V>0?`<span class="tagvirt">Virtual, erect</span>, behind the mirror. Inside F it is magnified; beyond F, diminished.`:`<span class="tagreal">Real, inverted</span>, in front of the mirror.`)
+      :`<span class="tagvirt">Virtual, erect, diminished</span> — always (your rear-view mirror).`;
+  }
+  document.getElementById('nature').innerHTML=nat;
+}
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2300);}
+cv.addEventListener('click',e=>{
+  if(!predict)return;
+  const r=cv.getBoundingClientRect();const wx=(e.clientX-r.left)*(W/r.width)/W*(X1-X0)+X0;
+  const{f,kind}=optics();
+  const V=kind==='lens'?f*u0/(u0-f):f*u0/(u0+f);
+  const M=kind==='lens'?-V/u0:(-V)/u0*-1;
+  const inf=Math.abs(u0-f)<0.01&&kind==='lens';
+  answered=true;drawScene();
+  if(inf){streak++;best=Math.max(best,streak);toast('Tricky! Object at F sends rays out parallel: image at infinity. Streak '+streak);}
+  else{
+    const tol=Math.max(3,Math.abs(V)*0.2);
+    if(Math.abs(wx-V)<=tol){streak++;best=Math.max(best,streak);toast(`Nailed it. The image tip sits at v = ${V.toFixed(1)} cm. Streak ${streak}`);}
+    else{streak=0;toast(`You clicked ${wx.toFixed(0)} cm; physics puts the tip at v = ${V.toFixed(1)} cm. Watch the rays converge.`);}
+  }
+  document.getElementById('streak').textContent=streak;document.getElementById('best').textContent=best;
+  setTimeout(()=>{answered=false;drawScene();},2400);
+});
+function render(){
+  document.getElementById('uVal').textContent=u0.toFixed(1)+' cm';
+  document.getElementById('fVal').textContent=fabs.toFixed(1)+' cm';
+  document.getElementById('hVal').textContent=hobj.toFixed(1)+' cm';
+  drawScene();updateReadout();
+}
+[['u',v=>u0=v],['f',v=>fabs=v],['h',v=>hobj=v]].forEach(([k,set])=>{document.getElementById(k+'Slider').addEventListener('input',e=>{set(+e.target.value);answered=false;render();});});
+document.querySelectorAll('.presets .chip').forEach(b=>b.addEventListener('click',()=>{u0=+b.dataset.u;document.getElementById('uSlider').value=u0;answered=false;render();}));
+[['m-convex','convex'],['m-concave','concave'],['m-cmirror','cmirror'],['m-vmirror','vmirror']].forEach(([id,m])=>{document.getElementById(id).addEventListener('click',()=>{mode=m;document.querySelectorAll('.topbar .chip:not(.predict)').forEach(c=>c.classList.remove('on'));document.getElementById(id).classList.add('on');answered=false;render();});});
+document.getElementById('predictBtn').addEventListener('click',()=>{predict=!predict;answered=false;document.getElementById('predictBtn').classList.toggle('on',predict);document.getElementById('quizbar').style.display=predict?'block':'none';render();});
+render();
+</script>
+</body>
+</html>
